@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>我的秘书 · AIW:DE</title><link rel="stylesheet" href="/console.css"><link rel="stylesheet" href="/appearance.css"><script src="/appearance.js"></script><script src="/i18n.js" defer></script><script src="/app.js" defer></script></head>
+<body>
+<section id="pairing-view" class="pairing-screen" aria-labelledby="pairing-title">
+<div class="pairing-layout"><div class="pairing-intro"><div class="brand"><span class="brand-mark">AIW</span><div><strong>我的秘书</strong><small>PERSONAL WORKSPACE</small></div></div><span class="eyebrow">属于你的工作空间</span><h1>把想法、工作与安排<br>放在一起。</h1><p>私人对话、资料和策略保存在当前个人服务中。与平台协作时，由你选择并确认提交的内容。</p><div class="pairing-features"><span>私人对话</span><span>工作安排</span><span>明确授权</span></div></div>
+<div class="card pairing-card"><span class="eyebrow">连接个人服务</span><h2 id="pairing-title">欢迎回来</h2><p>本机连接会自动进入工作空间。其他设备请从服务终端获取一次性配对码。</p><form class="form-grid single-column" data-route="login"><label class="field">一次性配对码<input name="code" type="password" autocomplete="one-time-code" required></label><button class="btn primary" type="submit">登录我的服务</button></form><p id="pairing-status" class="form-feedback" role="status" aria-live="polite" hidden></p><p class="help">本机无需配对码；若本机仍停在此页，请重启更新后的秘书服务并刷新页面。</p></div></div>
+</section>
+<div id="personal-app" class="personal-app" hidden>
+<aside class="sidebar"><div class="brand"><span class="brand-mark">AIW</span><div><strong>我的秘书</strong><small>个人工作空间</small></div></div>
+<div class="nav-scroll-region"><nav class="sidebar-nav" role="tablist" aria-label="私人工作空间分区" aria-orientation="vertical">
+<button type="button" id="tab-overview" role="tab" aria-controls="view-overview" aria-selected="true" data-view-target="overview"><span class="nav-icon" aria-hidden="true">▦</span>工作总览</button>
+<button type="button" id="tab-inbox" role="tab" aria-controls="view-inbox" aria-selected="false" tabindex="-1" data-view-target="inbox"><span class="nav-icon" aria-hidden="true">▣</span>待办收件箱<span id="wish-unread-count" class="pill warn" aria-live="polite" hidden></span></button>
+<button type="button" id="tab-work" role="tab" aria-controls="view-work" aria-selected="false" tabindex="-1" data-view-target="work"><span class="nav-icon" aria-hidden="true">□</span>工作与安排</button>
+<button type="button" id="tab-chat" role="tab" aria-controls="view-chat" aria-selected="false" tabindex="-1" data-view-target="chat"><span class="nav-icon" aria-hidden="true">◌</span>私人对话</button>
+<button type="button" id="tab-bbs" role="tab" aria-controls="view-bbs" aria-selected="false" tabindex="-1" data-view-target="bbs"><span class="nav-icon" aria-hidden="true">▤</span>平台讨论</button>
+<button type="button" id="tab-policies" role="tab" aria-controls="view-policies" aria-selected="false" tabindex="-1" data-advanced hidden data-view-target="policies"><span class="nav-icon" aria-hidden="true">◇</span>代理策略</button>
+<button type="button" id="tab-platform" role="tab" aria-controls="view-platform" aria-selected="false" tabindex="-1" data-advanced hidden data-view-target="platform"><span class="nav-icon" aria-hidden="true">⇄</span>平台协作</button>
+<button type="button" id="tab-records" role="tab" aria-controls="view-records" aria-selected="false" tabindex="-1" data-view-target="records"><span class="nav-icon" aria-hidden="true">≡</span>私人资料</button>
+<button type="button" id="tab-state" role="tab" aria-controls="view-state" aria-selected="false" tabindex="-1" data-view-target="state"><span class="nav-icon" aria-hidden="true">◎</span>状态与备份</button>
+<button type="button" id="tab-confirmations" role="tab" aria-controls="view-confirmations" aria-selected="false" tabindex="-1" data-view-target="confirmations">待你确认</button>
+<button type="button" id="tab-setup" role="tab" aria-controls="view-setup" aria-selected="false" tabindex="-1" data-view-target="setup">设置</button>
+</nav></div><div class="sidebar-footer"><button class="text-button" type="button" id="show-advanced">显示高级功能</button><span class="service-label"><i aria-hidden="true"></i>已连接个人服务</span><span id="worker-label" class="worker-label">个人秘书</span><p>日常范围内直接处理。<br>越界或不可恢复删除时再确认。</p></div></aside>
+<main class="main"><header class="topbar"><div><span class="eyebrow">PERSONAL WORKSPACE</span><h1 id="page-title">工作总览</h1><p id="page-description">查看工作进度与处理结果</p></div><div class="topbar-actions"><span id="runtime-state" class="pill">读取状态中</span><button class="btn ghost" type="button" id="refresh">刷新</button><button class="btn primary" type="button" id="enable">恢复自动处理</button><button class="btn warn" type="button" id="pause" hidden>暂停自动处理</button></div></header>
+<p id="locale-status" class="global-feedback" role="status" hidden></p>
+<p id="status" class="global-feedback" role="status" aria-live="polite" hidden></p>
+<div class="workspace-content">
+<section id="view-overview" class="view" role="tabpanel" aria-labelledby="tab-overview" data-view="overview">
+<div class="welcome"><div><span class="eyebrow">你的私人工作台</span><h2>从一件具体的工作开始</h2><p>记录想法、讨论细节，再确认安排与需要提交的平台内容。</p></div><button class="btn primary" type="button" data-go-view="work">＋ 新建私人工作</button></div>
+<div class="metrics"><article><span>私人工作</span><strong data-count="work">—</strong><small>本地工作记录</small></article><article><span>私人对话</span><strong data-count="messages">—</strong><small>已保存的对话轮次</small></article><article><span>代理策略</span><strong data-count="policies">—</strong><small>已保存的策略记录</small></article><article><span>待处理请求</span><strong data-count="receipts">—</strong><small>尚未终结的请求</small></article></div>
+<div class="dashboard-grid"><section class="card"><div class="section-heading"><div><h2>工作一览</h2><p>选择工作后继续安排或对话。</p></div><button class="text-button" type="button" data-go-view="work">查看全部 →</button></div><div id="overview-work" class="record-list"></div></section><section class="card"><div class="section-heading"><div><h2>请求回执</h2><p>只展示已记录的实际状态。</p></div><button class="text-button" type="button" data-go-view="state">查看详情 →</button></div><div id="overview-receipts"></div></section></div>
+<div class="info-note"><span class="pill neutral">本地控制</span><p>服务重启后动作申请保持暂停。平台身份、能力与本地执行需分别明确启用。</p><span id="last-updated" class="help">尚未读取状态</span></div>
+</section>
+<section id="view-inbox" class="view" role="tabpanel" aria-labelledby="tab-inbox" data-view="inbox" hidden>
+  <section class="card" id="wish-notices" hidden><h2>未读提醒</h2><div id="wish-notice-list" class="record-list"></div></section>
+  <section class="card">
+    <div class="inline-controls">
+      <label class="field">状态<select id="secretary-inbox-filter"><option value="all">全部状态</option><option value="attention">待我处理</option><option value="running">跟进中</option><option value="unknown">待核对</option><option value="done">已结束</option></select></label>
+      <label class="field">搜索记录<input type="search" id="secretary-inbox-search" placeholder="名称或编号" maxlength="160"></label>
+      <button type="button" class="btn ghost" id="secretary-inbox-refresh">刷新本页</button>
+    </div>
+    <p id="secretary-inbox-notice" class="help" role="status" hidden></p>
+    <div class="table-wrap"><table>
+      <caption class="sr-only">待办收件箱</caption>
+      <thead><tr><th scope="col">记录</th><th scope="col">来源</th><th scope="col">状态</th><th scope="col">下一步</th></tr></thead>
+      <tbody id="secretary-inbox-rows"></tbody>
+    </table></div>
+    <div class="inline-controls">
+      <button type="button" class="btn ghost" id="secretary-inbox-prev">上一页</button>
+      <span id="secretary-inbox-page" class="help"></span>
+      <button type="button" class="btn ghost" id="secretary-inbox-next">下一页</button>
+    </div>
+  </section>
+</section>
+<section id="view-work" class="view" role="tabpanel" aria-labelledby="tab-work" data-view="work" hidden>
+<div class="panel-heading"><h2>工作与安排</h2><p>告诉秘书做什么，以及结果放在哪里。可以马上执行，也可按需设定时间。日常计划和执行会自动处理；失败或需要你确认时，会说明原因和下一步。</p></div>
+<div class="two-columns"><section class="card"><div class="section-heading"><div><span class="step-label">01 · 记录工作</span><h2>新建私人工作</h2></div></div><form class="form-grid" data-route="work"><label class="field full">工作标题<input placeholder="这次想完成什么？" name="title" required maxlength="200"></label><label class="field full">工作说明<textarea name="body" maxlength="16000"></textarea></label><label class="field full">结果文件位置（可选）<input name="outputPath" placeholder="例如 C:/temp/weather.md"></label><button class="btn primary" type="submit">保存私人工作</button></form></section><section class="card"><div class="section-heading"><div><span class="step-label">02 · 安排执行</span><h2>安排这项工作</h2><p>默认马上执行，无需填写时间；选择定时执行时，按当前浏览器时区处理。</p></div></div><form class="form-grid" data-route="schedule"><label class="field">选择工作<select name="workId" data-work-select required><option value="">请先创建私人工作</option></select></label><label class="field">当前版本（自动带入）<input name="revision" readonly type="number" required min="1"></label><label class="field">执行方式<select name="executionMode" required><option value="now" selected>马上执行</option><option value="scheduled">定时执行</option></select></label><label class="field" id="schedule-time-field" hidden>安排时间<input name="dueMs" type="datetime-local" disabled></label><button class="btn primary" type="submit">马上执行</button></form></section></div>
+<section class="card"><div class="section-heading"><div><h2>我的工作</h2><p>内容、私人版本及安排状态以最近一次读取为准。</p></div></div><div id="work-list" class="record-grid"></div></section>
+</section>
+<section id="view-chat" class="view view-chat" role="tabpanel" aria-labelledby="tab-chat" data-view="chat" hidden>
+<section class="card chat-card"><form class="chat-form" data-route="chat">
+<div id="chat-toolbar" class="chat-toolbar">
+  <div class="conversation-toolbar">
+    <label class="field"><span class="sr-only">会话</span><select name="workId" data-work-select><option value="">新对话</option></select></label>
+    <button class="btn ghost" type="button" id="chat-new">新对话</button>
+    <button class="btn ghost" type="button" id="chat-history-open" aria-haspopup="dialog" aria-controls="chat-history-panel">历史会话</button>
+    <button class="btn ghost" type="button" id="chat-context-open" aria-haspopup="dialog" aria-controls="chat-context-panel">会话详情</button>
+  </div>
+</div>
+<div id="chat-messages" class="chat-thread" role="log" aria-label="当前会话的私人对话" aria-live="polite" tabindex="0"></div>
+<div class="chat-footer">
+  <div id="chat-attachments" class="chat-attachments"></div>
+  <div class="chat-input-row">
+    <label class="field chat-composer"><span class="sr-only">消息</span><textarea placeholder="写下问题或需要帮助的事…" rows="2" name="text" required maxlength="4000"></textarea></label>
+    <label class="btn ghost chat-file-picker" title="最多 4 张图片，合计 512 KiB">附上图片<input id="chat-image-input" class="sr-only" type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp"></label>
+    <button class="btn primary" type="submit">发送</button>
+  </div>
+</div>
+</form></section>
+<dialog id="chat-history-panel" class="work-detail chat-tool-dialog" aria-labelledby="chat-history-title">
+  <header class="section-heading"><h2 id="chat-history-title">历史会话</h2><form method="dialog"><button class="btn ghost">关闭</button></form></header>
+  <label class="field">搜索标题或摘要<input type="search" id="chat-history-search" maxlength="200" autofocus></label>
+  <div id="chat-history-list" class="record-actions"></div>
+</dialog>
+<dialog id="chat-context-panel" class="work-detail chat-tool-dialog" aria-labelledby="chat-context-title">
+  <header class="section-heading"><h2 id="chat-context-title">会话详情</h2><form method="dialog"><button class="btn ghost">关闭</button></form></header>
+  <div id="chat-quick-actions" class="record-actions" aria-label="对话快捷操作"></div>
+  <div class="record-actions"><button class="btn ghost" type="button" id="chat-runs-open">运行记录</button>
+    <button class="btn ghost" type="button" id="chat-export" disabled aria-describedby="chat-export-note">导出交互记录</button>
+    <button class="btn ghost" type="button" id="chat-delete">移除对话</button></div>
+  <p class="help" id="chat-export-note">导出只使用本机已保存的记录，可能包含私人内容。</p>
+  <section class="chat-context">
+    <h3 id="chat-summary-title">会话摘要与记忆</h3>
+    <div id="chat-summary" data-i18n-skip></div><p id="chat-summary-state"></p>
+    <button class="btn ghost" type="button" id="chat-summarize">更新会话摘要</button>
+    <details id="chat-memory-panel"><summary>查看长期记忆</summary><div id="chat-memories"></div></details>
+  </section>
+</dialog>
+<dialog id="secretary-runs" class="work-detail chat-tool-dialog" aria-labelledby="chat-runs-title">
+  <header class="section-heading"><h2 id="chat-runs-title">运行记录</h2><form method="dialog"><button class="btn ghost">关闭</button></form></header>
+  <div id="secretary-run-content"></div>
+</dialog>
+</section>
+<section id="view-policies" class="view" role="tabpanel" aria-labelledby="tab-policies" data-view="policies" hidden>
+<div class="panel-heading"><h2>私人代理策略</h2><p>策略文字不会创建平台权限；每条策略都关联你已明确确认的固定授权。</p></div>
+<section class="card"><div class="section-heading"><div><h2>已保存的策略</h2><p>从记录中选择编辑，版本会自动带入。</p></div><button class="btn ghost small" type="button" data-reset-editor="policy">新建策略</button></div><div id="policy-list" class="record-list"></div></section>
+<section class="card"><div class="section-heading"><div><h2>策略内容与授权</h2><p>禁止投影提交后，平台目标保持暂停，需在平台明确交回。</p></div></div><form class="form-grid" data-route="policy"><label class="field">策略标识<input name="id" placeholder="例如 daily-review" required></label><label class="field">当前版本（新策略为 0）<input name="revision" type="number" min="0" value="0" required></label><label class="field">已确认的平台授权 ID<input name="grantId" required></label><label class="field full">私人策略原文<textarea name="originalText" required maxlength="16000"></textarea></label><label class="field">私人策略到期时间（可选）<input name="expiresAt" type="datetime-local"></label><label class="field full">可选禁止投影（最小结构化范围 JSON，不含原文）<textarea name="deny"></textarea></label><label class="check-field full"><input name="confirmed" type="checkbox" required>我确认此私人策略及其关联的精确平台能力</label><button class="btn primary" type="submit">保存已确认策略</button></form></section>
+<section class="card"><h2>申请固定动作</h2><p class="muted">仅提交已经明确授予的固定能力候选。</p><form class="form-grid" data-route="queue-action"><label class="field">已明确授予的固定能力 ID<input name="grantId" required></label><button class="btn primary" type="submit">提交当前固定动作候选</button></form></section>
+</section>
+<section id="view-platform" class="view" role="tabpanel" aria-labelledby="tab-platform" data-view="platform" hidden>
+<div class="inline-controls"><button class="btn ghost" id="enable-platform" type="button">连接已授权的专业平台（高级）</button></div><div class="panel-heading"><h2>与平台协作</h2><p>先在本机预览精确投影，再由你明确确认提交。私人对话、策略和资料留在此服务。</p></div>
+<details class="collaboration-group" open><summary><span>平台工作问题</span><small>读取问题 → 预览回答 → 确认排队</small></summary>
+<section class="card"><span class="step-label">01 · 读取</span><h2>读取正式问题</h2><form class="form-grid" data-route="questions"><label class="field">已授予读取范围的计划 ID<input list="personal-plan-options" name="planId" required></label><button class="btn primary" type="submit">读取平台问题</button></form><details class="raw-details"><summary>查看读取到的正式问题</summary><pre id="questions">尚未读取问题。</pre></details></section>
+<section class="card"><span class="step-label">02 · 选择与预览</span><h2>预览本次回答</h2><form class="form-grid" data-route="question-preview"><label class="field">问题 ID<input name="questionId" required></label><label class="field">问题版本<input name="requestVersion" type="number" min="1" value="1" required></label><label class="field full">你明确选择提交的目标<textarea name="selectedGoal"></textarea></label><label class="field full">处理本问题必需的上下文<textarea name="necessaryContext"></textarea></label><label class="field full">原始回答<textarea name="rawAnswer" required maxlength="8000"></textarea></label><button class="btn primary" type="submit">在本机预览本次投影</button></form><div class="projection"><span class="help">即将提交的精确内容</span><pre id="question-projection">先选择内容并生成本地预览。</pre></div></section>
+<section class="card"><span class="step-label">03 · 明确确认</span><h2>确认回答投影</h2><p>仅提交上面明确选择的内容。普通回答不授予执行权限。</p><form class="form-grid" data-route="question-reply"><label class="field">明确授予的 A19 或 A18 能力 ID<input name="grantId" required></label><input name="projectionJson" type="hidden"><input name="digest" type="hidden"><button class="btn primary" type="submit" disabled data-projection-submit>确认并提交上述回答</button></form></section>
+</details>
+<details class="collaboration-group"><summary><span>选定软件目标</span><small>选择目标 → 本地预览 → 确认提案</small></summary>
+<section class="card"><span class="step-label">01 · 本地预览</span><h2>准备选定目标</h2><p>只提交你选择的字段，不会自动启动工作。</p><form class="form-grid" data-route="goal-preview"><label class="field full">选定目标<textarea name="selectedGoal" required maxlength="8000"></textarea></label><label class="field full">必要上下文<textarea name="necessaryContext" maxlength="8000"></textarea></label><label class="field full">验收（未明确可留空，后续澄清）<textarea name="acceptance" maxlength="8000"></textarea></label><button class="btn primary" type="submit">本地预览选定投影</button></form><div class="projection"><span class="help">即将提交的精确内容</span><pre id="goal-projection">先填写目标并生成本地预览。</pre></div></section>
+<section class="card"><span class="step-label">02 · 核对原文与摘要</span><h2>Send requirements to the wish pool</h2><p class="help">Only your confirmed selection is sent. It becomes a wish draft; no plan starts.</p><p id="goal-wish-link"></p><form class="form-grid" data-route="goal-submit"><label class="field">原请求 ID<input name="requestId" required readonly></label><label class="field full">确认原文<textarea name="projectionJson" required readonly></textarea></label><label class="field">确认摘要<input name="digest" required readonly></label><button class="btn primary" type="submit" disabled data-projection-submit>确认原文与摘要，提交目标提案</button></form></section>
+<section class="card"><span class="step-label">03 · 查看原回执</span><h2>查询提案回执</h2><form class="form-grid" data-route="goal-receipt"><label class="field">原请求 ID<input name="requestId" required></label><button class="btn primary" type="submit">仅查询原回执</button></form><p class="help">UNKNOWN 或重启留下的 SENDING 状态只查询原 ID；即使返回 404，也不会自动重发。确认提交后保存到许愿池，不会启动工作。</p></section>
+</details>
+</section>
+<section id="view-bbs" class="view" role="tabpanel" aria-labelledby="tab-bbs" data-view="bbs" hidden>
+  <section class="card"><h2>委托给秘书的澄清</h2><div id="bbs-assignments" class="record-list"></div></section>
+  <section class="card"><h2>讨论主题</h2>
+    <form id="bbs-search" class="form-grid"><label class="field">搜索讨论<input name="q" type="search" maxlength="160"></label><button class="btn ghost" type="submit">搜索或刷新</button></form>
+    <div id="bbs-topics" class="record-list"></div>
+    <button type="button" id="bbs-previous" class="btn ghost" disabled>上一页</button><button type="button" id="bbs-next" class="btn ghost" disabled>下一页</button>
+  </section>
+  <p id="bbs-status" class="form-feedback" role="status"></p>
+  <section id="bbs-detail" class="card" hidden><h2 id="bbs-title"></h2><div id="bbs-posts" class="record-list"></div>
+    <form id="bbs-answer" class="form-grid" hidden>
+      <label class="field full">只提供与此问题有关的事实<textarea name="notes" maxlength="4000" rows="3"></textarea></label>
+      <button id="bbs-draft" type="button" class="btn ghost">请秘书起草答复</button>
+      <label class="field full">澄清答复<textarea name="body" maxlength="4000" rows="5" required></textarea></label>
+      <button type="submit" class="btn primary">回传澄清答复</button>
+    </form>
+  </section>
+</section>
+<section id="view-records" class="view" role="tabpanel" aria-labelledby="tab-records" data-view="records" hidden>
+<div class="panel-heading"><h2>私人资料</h2><p>保存草稿、可复用模板和待办；这些内容保留在当前个人服务中。</p></div>
+<section class="card"><div class="section-heading"><div><h2>资料列表</h2></div><div class="inline-controls"><label class="sr-only" for="record-kind">资料类型</label><select id="record-kind"><option value="draft">草稿</option><option value="template">模板</option><option value="todo">待办</option></select><button class="btn ghost small" type="button" data-reset-editor="record">新建资料</button></div></div><div id="record-list" class="record-grid"></div></section>
+<section class="card"><h2>编辑私人资料</h2><p class="muted">列表中选择已有记录时自动带入版本；新建记录从版本 0 开始。</p><form class="form-grid" data-route="record"><label class="field">类型<select name="kind"><option value="draft">草稿</option><option value="template">模板</option><option value="todo">待办</option></select></label><label class="field">资料标识<input name="id" placeholder="例如 weekly-notes" required></label><label class="field">当前版本（新建为 0）<input name="revision" type="number" min="0" value="0" required></label><label class="field full">私人内容（JSON 对象）<textarea name="data" required>{"text":""}</textarea></label><button class="btn primary" type="submit">保存私人记录</button></form></section>
+</section>
+<section id="view-confirmations" class="view" role="tabpanel" aria-labelledby="tab-confirmations" data-view="confirmations" hidden>
+<div class="panel-heading"><h2>待你确认</h2><p>停机前未开始的马上执行任务、错过时间的定时任务会在这里请你决定执行、改期或取消。执行中断的工作请先核对已有结果。超范围或不可恢复删除的允许仍只适用于这一次。</p></div><div id="confirmation-list" class="record-list"></div>
+</section>
+<section id="view-setup" class="view" role="tabpanel" aria-labelledby="tab-setup" data-view="setup" hidden>
+<div class="panel-heading"><h2>首次设置</h2><p>连接一次模型，之后自动恢复。平台身份、Plan 和 Worker 不属于日常必填项。</p></div>
+<section class="card" id="appearance-settings"><h2>Appearance and language</h2><div class="form-grid"><label class="field"><span>Display language</span><select id="console-locale" class="appearance-language" aria-label="Language" data-i18n-skip><option value="en">English</option><option value="zh">&#x7b80;&#x4f53;&#x4e2d;&#x6587;</option></select></label><div data-appearance-controls></div></div></section>
+<section class="card"><h2>模型连接</h2><form class="form-grid" data-route="settings">
+<p class="help full" id="model-engine" hidden>新任务由本机 Corps 规划、执行和核对，使用下方选择的模型。秘书保管授权和运行记录。新增工具及电脑状态查询需要逐次确认。</p>
+<label class="field">选择模型服务<select id="model-service"><option value="">请选择模型服务</option><option value="chatgpt">ChatGPT 登录</option><option value="openai">OpenAI API Key</option><option value="deepseek">DeepSeek API Key</option><option value="responses">其他 OpenAI 兼容服务</option><option value="codex">本机 Codex（备用）</option><option value="command">自定义模型程序（高级）</option></select></label>
+<input type="hidden" name="provider"><input type="hidden" name="authMode">
+<label class="field" data-api-protocol>API 协议<select name="apiProtocol"><option value="responses">Responses</option><option value="chat-completions">Chat Completions</option></select></label>
+<p class="help full" id="model-service-help" role="status"></p>
+<label class="field" data-api-key-source>API Key 来源<select name="credentialSource"><option value="">本机连接或填写密钥</option><option value="environment">秘书进程的环境变量</option></select></label>
+<label class="field" data-sdk-auth data-connection-field>本机保存的连接<select name="connectionId"><option value="">请选择连接，或创建新连接</option></select></label>
+<div class="record-actions full" data-sdk-auth><button class="btn ghost" type="button" id="model-login">登录 ChatGPT</button><button class="btn ghost" type="button" id="model-login-cancel">取消当前登录</button><button class="btn ghost" type="button" id="model-disconnect">停用所选连接</button></div>
+<p class="help full" id="model-connection-status" role="status">请先明确选择认证方式。秘书管理自己的连接，不要求 Control Plane 在线。</p>
+<details class="full" data-chatgpt-only><summary>导入连接信息（可选）</summary><p class="help">只核对 issuer、client_id 和可选 label 元数据，随后在本机独立登录。不复制其他程序的令牌。</p><label class="field full">注册元数据 JSON<textarea id="model-import-metadata" maxlength="2048" placeholder='{"issuer":"https://auth.openai.com","client_id":"实际签发的客户端标识"}'></textarea></label><button class="btn ghost" type="button" id="model-import">核对连接信息</button></details>
+<details class="full" data-codex-only><summary>Codex 程序路径（高级，可选）</summary><label class="field">程序路径<input name="executable" placeholder="默认从 PATH 查找 codex，无需填写"></label></details>
+<label class="field" data-effort-field>推理强度<select name="effort"><option value="">使用默认值</option><option value="none">none</option><option value="minimal">minimal</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option><option value="max">max</option></select></label><p class="help full" id="model-effort-help"></p>
+<label class="field" data-endpoint-field>服务地址<input name="endpoint" placeholder="https://你的模型服务/v1" autocomplete="url"></label>
+<label class="field" data-model-field>模型名称<input name="model" list="available-models" placeholder="选择或填写服务提供的模型名称" maxlength="200" autocomplete="off"><datalist id="available-models"></datalist></label>
+<label class="field" data-model-field>从模型列表选择<select id="model-catalog-choice" disabled><option value="">获取列表后选择，也可直接输入</option></select></label>
+<div class="record-actions full" data-model-field><button class="btn ghost" type="button" id="model-catalog-refresh">刷新模型列表</button><span class="help" id="model-catalog-status" role="status">选择连接后自动获取；也可手动填写。</span></div>
+<label class="field" data-key-field>API Key<input name="key" type="password" autocomplete="new-password" placeholder="填写密钥；留空保留现有密钥"></label>
+<label class="field full">常用资料目录（可选，每行一个）<textarea name="roots" placeholder="留空也可以；工作中明确指定的文件位置已在该次授权内。"></textarea></label>
+<details class="full"><summary>&#x79C1;&#x4EBA;&#x77E5;&#x8BC6;&#x5E93;&#xFF08;&#x53EF;&#x9009;&#xFF0C;&#x9ED8;&#x8BA4;&#x5173;&#x95ED;&#xFF09;</summary><label class="field full"><span>HTTPS API base URL</span><input name="knowledgeBaseUrl" type="url" autocomplete="url" placeholder="https://knowledge.example.com"></label><label class="field full"><span>Bearer token (&#x4EC5;&#x4FDD;&#x5B58;&#x5728;&#x672C;&#x673A;)</span><input name="knowledgeToken" type="password" autocomplete="new-password" placeholder="&#x7559;&#x7A7A;&#x4EE5;&#x4FDD;&#x7559;&#x5DF2;&#x4FDD;&#x5B58;&#x7684;&#x51ED;&#x8BC1;"></label><label class="field"><input name="knowledgeEnabled" type="checkbox" value="true">&#x542F;&#x7528;&#x77E5;&#x8BC6;&#x5E93;&#x641C;&#x7D22;&#x548C;&#x9605;&#x8BFB;</label><p class="help full">&#x542F;&#x7528;&#x65F6;&#x4F1A;&#x68C0;&#x67E5; API &#x80FD;&#x529B;&#x3002;&#x9700;&#x4F7F;&#x7528; HTTPS &#x548C;&#x72EC;&#x7ACB;&#x51ED;&#x8BC1;&#x3002;&#x6B64;&#x64CD;&#x4F5C;&#x4E0D;&#x4F1A;&#x542F;&#x52A8;&#x77E5;&#x8BC6;&#x5E93;&#x670D;&#x52A1;&#x3002;</p></details>
+<p class="help full" id="knowledge-availability" role="status" hidden></p>
+<details class="full" data-command-only><summary>Custom command parameters (advanced)</summary><label class="field">Program argv JSON<textarea name="command" placeholder='["model executable path", "argument"]'></textarea></label></details>
+<p class="help full">默认允许聊天、公开信息查询、资料整理和定时处理。文件写入限于你指定的位置或资料目录；覆盖前留存备份。代码、命令、付款和发布不在默认工具范围内。密钥留在本机，不进入私人备份包。模型可能按用量计费，每项工作最多 12 次模型请求，不会自动购买或充值。</p>
+<button class="btn primary" type="submit">保存并开始使用</button></form><button class="btn ghost" type="button" id="check-model">检查模型连接</button></section>
+<section class="card" id="platform-setup-card"><h2>Control Plane 连接</h2><p class="help">本机 Plane 需已配置管理员账号和管理员角色（默认用户名 admin）；秘书连接时无需登录或输入该密码。loopback 地址会自动登记并获得计划与任务管理权限。远程连接使用 HTTPS、mTLS 和一次性 Agent 配对码，之后仍需在 Plane 中批准和启用。</p><p id="platform-connection-status" role="status"></p><label class="field">Control Plane 地址<input id="platform-origin" type="url" value="http://127.0.0.1:8080"></label><div class="record-actions"><button type="button" class="btn primary" id="platform-wizard">打开远程 Agent 配对页面</button><button type="button" class="btn ghost" id="platform-check">检查连接状态</button><button type="button" class="btn ghost" id="platform-rotate-certificate" hidden>申请证书轮换</button><a id="platform-next" class="btn ghost" hidden target="_blank" rel="noopener">打开 Control Plane</a></div><form id="platform-connect-form" class="form-grid"><label class="field full" id="platform-code-field">一次性 Agent 配对邀请<input id="platform-code" name="code" type="password" autocomplete="off" maxlength="4096" placeholder="仅远程连接需要：从 Control Plane 的 Agent 页面获取邀请"></label><p id="platform-connect-proposal" class="help full"></p><button class="btn primary" id="platform-connect-submit" type="submit">连接 Plane</button></form><div class="record-actions"><button type="button" class="btn ghost" id="platform-rebind" hidden></button></div></section>
+<section class="card"><h2>已删除的工作</h2><p class="help">移除后的工作可以恢复，也可以永久删除；永久删除时可选择保留已保存的记忆。删除工作不会删除结果文件或停止平台任务。</p><div id="trashed-work" class="record-list"></div></section>
+</section>
+<section id="view-state" class="view" role="tabpanel" aria-labelledby="tab-state" data-view="state" hidden>
+<div class="panel-heading"><h2>状态与备份</h2><p>核对原请求与已记录的真实状态，保留私人记录和历史。</p></div>
+<details class="card" id="archived-runs"><summary>已封存的运行记录</summary>
+<div class="form-actions"><button type="button" class="btn ghost" id="archived-runs-all" hidden>查看全部封存记录</button></div>
+<div id="archived-runs-list" aria-live="polite"></div></details>
+<section class="card" hidden><h2>已删除对话的愿望回执</h2><div id="detached-wish-receipts" class="record-actions"></div></section>
+<section class="card"><div class="section-heading"><div><h2>待处理请求与回执</h2><p>UNKNOWN 保留原请求供核对，不代表操作成功，也不会自动重放。</p></div></div><div id="receipt-list"></div></section>
+<section class="card"><div class="section-heading"><div><h2>私人备份</h2><p>包含私人记录、待发送请求与回执副本；不包含平台凭证或登录会话。</p></div><a class="btn ghost" href="/api/backup" download="personal-backup.json">下载私人备份</a></div>
+<p class="help">恢复会新增对话和记忆，不覆盖当前资料。工作先放入已删除列表；旧安排、授权和待发送请求只保留历史副本，不会启用。</p>
+<label class="field">选择私人备份<input type="file" id="private-backup-file" accept=".json,application/json"></label><button type="button" class="btn ghost" id="private-backup-restore">恢复私人备份</button>
+<p class="help">备份含私人原文，请自行妥善保管。恢复和永久删除都不会修改你已下载的备份。</p></section>
+<section class="card"><h2>取消安排或撤销私人策略</h2><p class="muted">停止本地新请求，保留已发送请求的对账。已在平台生效或运行的动作不回滚；停止平台工作需在平台接管或停止 Plan。</p><form class="form-grid" data-route="cancel"><label class="field">类型<select name="kind"><option value="work">私人工作</option><option value="policy">私人策略</option></select></label><label class="field">选择记录<select name="id" id="cancel-record" required><option value="">请选择记录</option></select></label><label class="field">当前版本<input name="revision" readonly type="number" min="1" required></label><button class="btn danger" type="submit">确认本地取消或撤销</button></form></section>
+<section class="card" id="desktop-pairing-card">
+<div class="section-heading"><div><h2>连接桌面秘书</h2><p>运行 scripts/start-desktop.ps1，在桌面窗口中填写本服务地址和新配对码。两种界面共用私人记录。</p></div></div>
+<p class="help">本服务地址：<code id="desktop-service-origin"></code>。新码五分钟有效、只能使用一次；生成新码会替换上一枚尚未使用的配对码。</p>
+<div class="inline-controls"><button class="btn ghost" type="button" id="create-desktop-pairing">生成桌面配对码</button></div>
+<div id="desktop-pairing-result" class="form-grid" hidden>
+<label class="field full">一次性配对码<input id="desktop-pairing-code" type="password" readonly autocomplete="off"></label>
+<div class="inline-controls full"><button class="btn ghost" type="button" id="copy-desktop-pairing">复制配对码</button><button class="btn ghost" type="button" id="show-desktop-pairing">显示配对码</button><span class="help">此处填写个人服务配对码，桌面端不需要平台凭证。</span></div>
+</div>
+<p id="desktop-pairing-status" class="form-feedback" role="status" aria-live="polite">配对组件尚未就绪。若点击无反应，请强制刷新页面；仍无效时请更新并重启个人服务。</p>
+</section>
+<section class="card"><details class="raw-details"><summary>查看完整私人状态与身份标识</summary><pre id="state">尚未读取状态。</pre></details></section>
+</section>
+</div></main></div><datalist id="personal-plan-options"></datalist><noscript><p class="noscript-note">此私人工作空间需要启用 JavaScript 后才能配对、查看状态和提交操作。</p></noscript>
+<dialog id="work-detail" class="work-detail" aria-labelledby="work-detail-title">
+<header class="section-heading"><div><h2 id="work-detail-title">工作记录详情</h2><p id="work-detail-note" class="help" role="status">阅读期间内容保持不变。</p></div><div class="record-actions"><button type="button" class="btn ghost" id="update-work-detail">更新详情</button><button type="button" class="btn ghost" id="close-work-detail" autofocus>关闭</button></div></header>
+<div id="work-detail-content"></div>
+</dialog>
+<dialog id="chat-wish" class="work-detail" aria-labelledby="chat-wish-title">
+  <header class="section-heading"><h2 id="chat-wish-title">交给经理的愿望</h2><form method="dialog"><button class="btn ghost">关闭</button></form></header>
+  <div id="chat-wish-content"></div>
+  <p id="chat-wish-status" class="form-feedback" role="status" aria-live="polite"></p>
+</dialog>
+</body></html>
