@@ -1,4 +1,5 @@
 """The user's decision admits one concrete Corps step, never an entire skill."""
+from secretary.assistant.applications import manages
 from secretary.assistant.tools import ConfirmationRequired, explicit_file_write
 from secretary.models.corps import operation
 
@@ -8,7 +9,9 @@ class CorpsNotExecuted(ValueError):
 
 
 def catalog(action, tools):
-    return {"items": operation("catalog", expected=tools.corps_location, name=action.get("name"))["items"]}
+    applications = action.get("action") == "application_catalog"
+    return {"items": operation("catalog", expected=tools.corps_location, name=action.get("name"),
+                               applications=applications)["items"]}
 
 
 def file_requested(tools):
@@ -24,6 +27,15 @@ def file_requested(tools):
 
 
 def preview(action, trail, tools):
+    daily_tools = {"read-file": "read_file", "list-files": "list_files", "web-fetch": "read_url",
+                   "web-search": "search", "search-engine": "search"}
+    application = manages(action.get("kind"), action.get("name"))
+    if action.get("action") == "application_execute" and not application:
+        raise CorpsNotExecuted("这项应用没有在秘书中登记，请使用 application_catalog 核对目录。")
+    if action.get("action") == "corps_execute" and application and not trail:
+        raise CorpsNotExecuted("这项应用由秘书管理，请使用 application_execute。")
+    if action.get("kind") == "tool" and action.get("name") in daily_tools:
+        raise CorpsNotExecuted(f"请使用秘书的 {daily_tools[action['name']]}。")
     try:
         reply = operation("preview", expected=tools.corps_location, target=action, trail=trail)
     except ValueError as error:
@@ -41,7 +53,10 @@ def preview(action, trail, tools):
     elif step["kind"] == "tool" and step["name"] in {"write-file", "edit-file"}:
         if not file_requested(tools):
             raise CorpsNotExecuted("当前请求未明确要求写文件，未执行 Corps 写入。")
-        message = "允许这一次直接写入下方文件？Corps 可能覆盖原件，不会自动生成副本。请先核对路径和完整内容。"
+        if step["name"] == "edit-file" and step.get("backupBeforeEdit"):
+            message = "允许这一次修改下方原件？Corps 会先保存原始字节的备份，并在结果中列出备份路径。请核对路径和替换内容。"
+        else:
+            message = "允许这一次直接写入下方文件？Corps 可能覆盖原件，不会自动生成备份。请先核对路径和完整内容。"
     elif step["kind"] in {"extension", "mcp", "tool"}:
         message = "允许这一次操作？它能以当前用户权限运行本机程序，可能更改文件或访问网络。请核对完整内容。"
     else:
@@ -85,6 +100,9 @@ def admit(host, approved):
         runs.event(identity, "model-end", status="completed", usageKnown=False)
     else:
         output = reply["output"]
+    if written and step.get("backupBeforeEdit") and (edit := reply.get("fileEdit")) and edit.get("restorable"):
+        operation_id = host.tools.files.record_corps_edit(written["path"], edit)
+        written.update(operationId=operation_id, backupPath=edit["backupPath"], afterVersion=edit["afterVersion"])
     finished = {**step, "ok": True, "output": output}
     if written:
         finished.update(written)

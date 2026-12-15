@@ -91,7 +91,7 @@ class RunJournal:
             if row:
                 if row.get("format") != "secretary-run-v1":
                     raise ValueError("运行记录版本不受支持，原记录已保留，未自动执行。")
-                if "engine" in row and row["engine"] != ENGINE:
+                if row.get("engine") != ENGINE:
                     raise ValueError("无法使用这次运行原有的推理核心，未切换或重放。")
                 if row.get("binding") != binding:
                     raise ValueError("本次运行的模型连接已经变化，请停止原运行并新建请求。")
@@ -101,10 +101,10 @@ class RunJournal:
                     raise ValueError("原运行有待核对的操作，不能自动恢复。请先查看运行和文件记录。")
                 row = self.save(row, state="RUNNING", hasWaitingTool=False if job.get("approvedAction") or job.get("resumePlatformAction") else row.get("hasWaitingTool", False))
             else:
-                # Some pre-journal jobs have a pending business decision but no checkpoint.
-                legacy = job.get("approvedAction") or job.get("resumePlatformAction")
+                if job.get("approvedAction") or job.get("resumePlatformAction"):
+                    raise ValueError("待继续的操作缺少原运行记录，请核对后重新安排。")
                 row = self.store.put("runtime", identity, {"kind": "SECRETARY_RUN", "format": "secretary-run-v1",
-                    **({} if legacy else {"engine": ENGINE}), "workId": job["workId"],
+                    "engine": ENGINE, "workId": job["workId"],
                     "jobId": job["id"], "messageId": job.get("messageId"), "state": "RUNNING", "sequence": 0,
                     "generation": 0, "createdAt": int(time.time() * 1000), "binding": binding,
                     "modelCalls": 0, "toolCalls": 0, "history": [], "knowledgeCounts": {}, "notes": []}, 0)
@@ -252,7 +252,7 @@ class RunJournal:
         self.check(identity)
         encoded = json.dumps(action, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
         effect = action.get("action") in {"write_file", "create_file", "prepare_edit", "apply_edit", "restore_file", "delete_file",
-            "knowledge_save_note", "platform_action", "platform_answer", "delegate_task", "create_work", "corps_execute"}
+            "knowledge_save_note", "platform_action", "platform_answer", "delegate_task", "create_work", "corps_execute", "application_execute"}
         key = self.call_key(identity, action) if effect else identity + ":tool:" + uuid.uuid4().hex
         with self.lock:
             prior = self.store.get("runtime", key)
@@ -329,7 +329,7 @@ class RunJournal:
             if receipt is not None:
                 waiting = error.__class__.__name__ in {"ConfirmationRequired", "AuthorizationRequired"}
                 rejected = error.__class__.__name__ in {"FileNotExecuted", "KnowledgeNotExecuted", "CorpsNotExecuted"}
-                if rejected and receipt["action"]["action"] == "corps_execute":
+                if rejected and receipt["action"]["action"] in {"corps_execute", "application_execute"}:
                     self.not_executed(receipt["runId"], self.store.get("runtime", receipt["id"]))
                 else:
                     self.save(receipt, state="WAITING" if waiting else "NOT_EXECUTED" if rejected else "UNKNOWN")

@@ -1,6 +1,6 @@
 # 个人秘书 Skills
 
-此目录只保存个人秘书自己的、按需加载的助手方法，不复用 `workers/` 下专业 Worker 的 Skills。秘书先读取目录清单，再按当前请求加载相关 `SKILL.md`；Skill 是指导文本，不会添加工具、文件范围、权限或代码执行能力。
+此目录保存个人秘书按需加载的 Skills。每项使用 Agent Skills 的标准目录结构 `skills/<name>/SKILL.md`，在文件开头填写 `name` 和 `description`，正文写操作指引。秘书按任务读取指引，需要执行时逐项请求已登记的工具。
 
 ## 当前 Skills
 
@@ -14,6 +14,10 @@
 - `teach`：围绕用户想学的内容进行简明讲解和可选练习。
 - `edit-article`：起草或修改报告、文章和备忘录。
 - `polish-and-translate`：总结、扩写、润色或翻译文本，适配目标读者和语气。
+- `sql-assistant` 用于查看数据库结构并执行获批的查询。
+- `generate-import-control-and-run` 用于生成 CSV 导入控制文件，再验证或运行单次导入。
+- `playwright-ui-smoke-test` 用于通过浏览器检查页面的关键行为并报告结果。
+- `youtube-transcript-and-summarize` 用于读取 YouTube 字幕并总结实际内容。
 
 需求讨论与交接默认只在当前对话中完成。Skill 只提供方法，不会自动建立平台工作、调用委托、发送消息或增加权限；只有用户明确要求后，秘书才按系统提示和现有授权处理后续动作。
 

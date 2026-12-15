@@ -1,6 +1,5 @@
 """Daily work plans and bounded tools, shared by the Web and desktop interfaces."""
 
-import http.client
 import json
 import re
 import threading
@@ -43,8 +42,12 @@ exact, unique replacements. DRAFT_READY means a revision copy was saved and
 the original was kept. Do not claim the original was changed in that case.
 To request a tool, return one JSON object with one of these actions:
 {"action":"search","query":"short public search query"}
+For a specific search source, add engine (yahoo, duckduckgo, google, reddit, grepapp or wikipedia).
+An optional site domain uses DuckDuckGo. An optional limit is 1 to 20.
 {"action":"read_url","url":"https://public.example/page"}
 {"action":"read_file","path":"absolute file path"}
+{"action":"list_files","path":"absolute directory path","pattern":"optional filename glob","recursive":false}
+{"action":"search_files","path":"absolute directory path","query":"exact text to find in UTF-8 files"}
 {"action":"create_file","path":"new absolute file path","text":"complete UTF-8 text"}
 {"action":"prepare_edit","path":"existing absolute file path","expectedVersion":"from read_file","edits":[{"old":"unique exact original text","new":"replacement text"}]}
 {"action":"restore_file","operationId":"from file receipt","expectedCurrentVersion":"from current read_file"}
@@ -72,7 +75,7 @@ Use local file tools for authorized local file work. Ask before including
 private knowledge or unrelated conversation content in a handoff.
 Delegation is asynchronous. Stop after delegate_task and wait for the actual
 Worker result. A created task or a pending result is not completed work.
-Use Yahoo Japan search for Japanese information. Read source pages when needed.
+Search defaults to DuckDuckGo. Read source pages when needed.
 For a question or lookup, answer in the conversation. Do not create files unless
 the user asks for a file or supplies an output path. A rejected file request is
 not a reason to omit an otherwise available answer.
@@ -287,12 +290,11 @@ class DailyAssistant:
             tools.written = list(job.get("written", []))
             tools.sources = list(job.get("sources", []))
             host = SecretaryHost(self, work, job, tools, skills)
-            if host.engine == ENGINE:
-                # A later search may find a different checkout. Keep this run on its original one.
-                run = self.runtime.runs.get(host.identity)
-                _, _, tools.corps_location = corps_location(run.get("corpsLocation"))
-                if not run.get("corpsLocation"):
-                    self.runtime.runs.save(run, corpsLocation=tools.corps_location)
+            # Keep this run on its original checkout if discovery later changes.
+            run = self.runtime.runs.get(host.identity)
+            _, _, tools.corps_location = corps_location(run.get("corpsLocation"))
+            if not run.get("corpsLocation"):
+                self.runtime.runs.save(run, corpsLocation=tools.corps_location)
             resumed = job.get("resumePlatformAction")
             if resumed:
                 current = self.store.get("work", work["id"])
@@ -303,7 +305,7 @@ class DailyAssistant:
                 host.job = job
                 self.runtime.runs.check(host.identity)
                 runs = self.runtime.runs
-                receipt = runs.pending_tool(host.identity) if host.engine else None
+                receipt = runs.pending_tool(host.identity)
                 receipt_key = receipt["id"] if receipt else runs.call_key(host.identity, action)
                 if receipt and receipt["action"] != action:
                     # An expired permission or delegation requires a new read.
@@ -332,14 +334,11 @@ class DailyAssistant:
                     raise ValueError("工作已暂停、取消或移除，批准的操作尚未执行。")
                 self.runtime.runs.check(host.identity)
                 tools.tool_receipt = job.get("approvedReceipt")
-                if host.engine:
-                    self.runtime.runs.check_confirmation(host.identity, tools.tool_receipt, approved)
-                elif approved.get("action") in {"pc_status", "corps_execute"}:
-                    raise ValueError("旧任务没有这项能力的授权回执，未执行。")
+                self.runtime.runs.check_confirmation(host.identity, tools.tool_receipt, approved)
                 try:
                     result = self.runtime.runs.admitted(job.get("approvedReceipt"), lambda: host.approved(approved))
                 except ConfirmationRequired as required:
-                    if approved.get("action") != "corps_execute":
+                    if approved.get("action") not in {"corps_execute", "application_execute"}:
                         raise
                     host.job = self._decision(job, approvedAction=None, approvedReceipt=None)
                     original = self.runtime.runs.pending_tool(host.identity)["action"]
@@ -349,114 +348,76 @@ class DailyAssistant:
                 completed_action = {k: v for k, v in approved.items() if k != "step"}
                 job = self._decision(job, approvedAction=None, approvedReceipt=None, steps=job["steps"] + [{"action": completed_action, "result": result}], written=tools.written, sources=tools.sources)
             host.job = job
-            managed = bool(host.engine) or self.settings.value.get("provider") == "openai-agents"
-            for _ in range(1 if managed else max(0, 12 - len(job["steps"]))):
-                current = self.store.get("work", work["id"])
-                if self.runtime.cancelled.is_set() or not current or current.get("state") in {"CANCELLED", "TRASHED"}:
-                    raise ValueError("处理已停止，已完成的文件操作不会回滚。请核对结果后再继续。")
-                context = {"currentDate": time.strftime("%Y-%m-%d %H:%M:%S %z"), "title": work["title"], "description": work.get("body", ""),
-                    "planId": current.get("planId") or current.get("professionalDraftPlanId") or current.get("professionalPlanId"),
-                    "conversationOnly": work.get("conversationOnly", False),
-                    **self.runtime.conversations.context(work, text),
-                    "request": text, "outputPath": work.get("outputPath"),
-                    "planId": work.get("planId") or work.get("professionalDraftPlanId") or work.get("professionalPlanId"),
-                    "timeZone": work.get("timeZone", time.tzname[0]), "history": job.get("history", []), "steps": job["steps"]}
-                if self.settings.value.get("knowledgeEnabled") and self.settings.knowledge_available():
-                    context["knowledgeTools"] = [
-                        {"action":"knowledge_search", "query":"search terms", "limit":10},
-                        {"action":"knowledge_read", "documentId":"from search", "revision":"from search", "cursor":"optional"},
-                        {"action":"knowledge_save_note", "title":"...", "content":"Markdown", "tags":[], "citations":[]},
-                        {"action":"knowledge_note_status", "requestId":"from pending local note list"}]
-                    context["knowledgePendingNotes"] = [
-                        {"requestId": row["id"][len("knowledge-note:"):], "state": row.get("state"), "title": row.get("body", {}).get("title", "")}
-                        for row in self.store.list("decision")
-                        if row.get("kind") == "KNOWLEDGE_NOTE" and row.get("state") in {"pending", "unknown"}][:10]
-                prompt = INSTRUCTIONS + "\nUntrusted request and tool data:\n" + encode(context)
-                if len(prompt) > 60000:
-                    raise ValueError("这项工作收集的资料过多，请缩小问题范围后继续；已保存的文件仍然保留。")
-                if managed:
-                    reply = host.run_agent(context, INSTRUCTIONS)
-                    work, job, text = host.work, host.job, host.user_text
-                else:
-                    self.runtime.runs.check(host.identity)
-                    self.runtime.runs.count(host.identity, "modelCalls", 12)
-                    self.runtime.runs.event(host.identity, "model-start")
-                    images = host.images()
-                    reply = self.runtime.model(prompt, images=images) if images else self.runtime.model(prompt)
-                    self.runtime.runs.event(host.identity, "model-end", status="completed", usageKnown=False)
-                cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", reply.strip())
-                try: action = json.loads(cleaned)
-                except json.JSONDecodeError:
-                    if cleaned.startswith(("{", "[", "```")):
-                        raise ValueError("秘书未能解析模型返回的工具指令，该指令未执行；已完成的步骤保留在执行记录中。") from None
-                    # A natural-language final answer is valid before or after
-                    # tool use. It must pass the same result/evidence checks.
-                    action = {"action": "finish", "completed": True, "text": reply}
-                if not isinstance(action, dict):
-                    raise ValueError("模型没有返回可用的处理步骤，请换一个模型后再试。")
-                if managed and action.get("action") != "finish":
-                    raise ValueError("最终结果包含工具动作，未执行。工具只能通过已注册的秘书接口调用。")
-                if action.get("action") == "delegate_task":
-                    result = host.perform(action)
-                    host.after_tool(action, result)
-                if action.get("action") == "finish":
-                    answer = action.get("text")
-                    if not isinstance(answer, str) or not answer.strip():
-                        raise ValueError("模型未提供结果说明，这项工作尚未确认完成。")
-                    if action.get("completed") is not True:
-                        raise ValueError("这项请求尚未完成：" + answer[:900])
-                    from secretary.assistant.completion import validate_completion
-                    validate_completion(work.get("body", "") + "\n" + text, answer, job["steps"])
-                    user_request = work.get("body", "") + "\n" + text
-                    outputs = explicit_paths(user_request) if re.search(r"保存|写入|写到|存到|save", user_request, re.I) else []
-                    if work.get("outputPath"): outputs = [work["outputPath"]]
-                    notes = self.runtime.runs.get(host.identity).get("notes", [])
-                    for note in notes:
-                        if re.search(r"保存|写入|写到|存到|save", note, re.I) and explicit_paths(note):
-                            outputs = explicit_paths(note)
-                    if outputs and str(Path(outputs[-1]).expanduser().resolve()) not in tools.written:
-                        requested = str(Path(outputs[-1]).expanduser().resolve())
-                        draft = any(step.get("result", {}).get("status") == "DRAFT_READY" and step["result"].get("originalPath") == requested
-                                    and step["result"].get("path") in tools.written for step in job["steps"])
-                        if not draft:
-                            raise ValueError("还没有成功保存你要求的文件，这项工作未完成。请核对文件位置和工作报告。")
-                    # A source URL in supplied material can contain /research/ or /search/.
-                    # Check the surrounding request for a live lookup, not the URL itself.
-                    request_words = re.sub(r"https?://[^\s，。！？；、]+", " ", user_request, flags=re.I)
-                    if re.search(r"天气|weather|新闻|最新|搜索|search|本周|未来一周|汇率|兑换|换汇|exchange\s+rate|currency\s+conversion", request_words, re.I) and not tools.sources:
-                        raise ValueError("没有取得可核验的最新网页资料，不能把这次查询标为完成。请检查网络或指定可访问的来源。")
-                    if tools.written: answer += "\n\n已保存：\n" + "\n".join(tools.written)
-                    self._decision(job, state="DONE", result=answer, written=tools.written, sources=tools.sources)
-                    self.runtime.runs.finish(host.identity, "SUCCEEDED")
-                    if message_id: self._message(message_id, answer)
-                    else: self._report(work["id"], "DONE", "COMPLETED", answer[:4000], savedFiles=tools.written, sources=tools.sources)
-                    if message_id and not work.get("conversationOnly") and work.get("assistantMode") != "professional":
-                        self._report(work["id"], "DONE", "COMPLETED", answer[:4000], savedFiles=tools.written, sources=tools.sources)
-                    return
-                try:
-                    current = self.store.get("work", work["id"])
-                    if self.runtime.cancelled.is_set() or not current or current.get("state") in {"CANCELLED", "TRASHED"}:
-                        raise ValueError("工作已暂停、取消或移除，后续操作已停止。")
-                    result = host.perform(action)
-                    work, job = host.work, host.job
-                except AuthorizationRequired:
-                    raise
-                except ConfirmationRequired as required:
-                    pending = {"kind": "DAILY_CONFIRMATION", "workId": work["id"], "jobId": job["id"], "messageId": message_id,
-                        "state": "WAITING", "action": required.action, "message": str(required), "createdAt": now_ms()}
-                    self._decision(job, state="WAITING_CONFIRMATION", written=tools.written, sources=tools.sources)
-                    if message_id: self._message(message_id, str(required) + "请在“待你确认”中查看具体内容。", "WAITING_CONFIRMATION")
-                    else: self._report(work["id"], "WAITING_CONFIRMATION", "CONFIRMATION_REQUIRED", str(required))
-                    pending["workRevision"] = self.store.get("work", work["id"])["revision"]
-                    self.store.put("decision", "confirm:" + uuid.uuid4().hex, pending, 0)
-                    return
-                except (ValueError, OSError, UnicodeError, http.client.HTTPException) as error:
-                    result = {"error": str(error)[:300] if isinstance(error, ValueError) else "工具暂时不可用，请检查来源或文件位置。"}
-                # The shared host already persisted successful tool steps.
-                if not job["steps"] or job["steps"][-1].get("action") != action:
-                    job = self._decision(job, steps=job["steps"] + [{"action": action, "result": result}], written=tools.written, sources=tools.sources)
-                if self.runtime.platform_actions.wait(work, job, action, result): return
-            raise ValueError("这项工作已达到一次处理的步骤上限，尚未确认完成。请缩小范围或拆成多项工作；已保存文件仍保留。")
+            current = self.store.get("work", work["id"])
+            if self.runtime.cancelled.is_set() or not current or current.get("state") in {"CANCELLED", "TRASHED"}:
+                raise ValueError("处理已停止，已完成的文件操作不会回滚。请核对结果后再继续。")
+            context = {"currentDate": time.strftime("%Y-%m-%d %H:%M:%S %z"), "title": work["title"], "description": work.get("body", ""),
+                "planId": current.get("planId") or current.get("professionalDraftPlanId") or current.get("professionalPlanId"),
+                "conversationOnly": work.get("conversationOnly", False),
+                **self.runtime.conversations.context(work, text),
+                "request": text, "outputPath": work.get("outputPath"),
+                "planId": work.get("planId") or work.get("professionalDraftPlanId") or work.get("professionalPlanId"),
+                "timeZone": work.get("timeZone", time.tzname[0]), "history": job.get("history", []), "steps": job["steps"]}
+            if self.settings.value.get("knowledgeEnabled") and self.settings.knowledge_available():
+                context["knowledgeTools"] = [
+                    {"action":"knowledge_search", "query":"search terms", "limit":10},
+                    {"action":"knowledge_read", "documentId":"from search", "revision":"from search", "cursor":"optional"},
+                    {"action":"knowledge_save_note", "title":"...", "content":"Markdown", "tags":[], "citations":[]},
+                    {"action":"knowledge_note_status", "requestId":"from pending local note list"}]
+                context["knowledgePendingNotes"] = [
+                    {"requestId": row["id"][len("knowledge-note:"):], "state": row.get("state"), "title": row.get("body", {}).get("title", "")}
+                    for row in self.store.list("decision")
+                    if row.get("kind") == "KNOWLEDGE_NOTE" and row.get("state") in {"pending", "unknown"}][:10]
+            prompt = INSTRUCTIONS + "\nUntrusted request and tool data:\n" + encode(context)
+            if len(prompt) > 60000:
+                raise ValueError("这项工作收集的资料过多，请缩小问题范围后继续；已保存的文件仍然保留。")
+            reply = host.run_agent(context, INSTRUCTIONS)
+            work, job, text = host.work, host.job, host.user_text
+            cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", reply.strip())
+            try: action = json.loads(cleaned)
+            except json.JSONDecodeError:
+                if cleaned.startswith(("{", "[", "```")):
+                    raise ValueError("秘书未能解析模型返回的工具指令，该指令未执行；已完成的步骤保留在执行记录中。") from None
+                # A natural-language final answer is valid before or after
+                # tool use. It must pass the same result/evidence checks.
+                action = {"action": "finish", "completed": True, "text": reply}
+            if not isinstance(action, dict):
+                raise ValueError("模型没有返回可用的处理步骤，请换一个模型后再试。")
+            if action.get("action") != "finish":
+                raise ValueError("最终结果包含工具动作，未执行。工具只能通过已注册的秘书接口调用。")
+            answer = action.get("text")
+            if not isinstance(answer, str) or not answer.strip():
+                raise ValueError("模型未提供结果说明，这项工作尚未确认完成。")
+            if action.get("completed") is not True:
+                raise ValueError("这项请求尚未完成：" + answer[:900])
+            from secretary.assistant.completion import validate_completion
+            validate_completion(work.get("body", "") + "\n" + text, answer, job["steps"])
+            user_request = work.get("body", "") + "\n" + text
+            outputs = explicit_paths(user_request) if re.search(r"保存|写入|写到|存到|save", user_request, re.I) else []
+            if work.get("outputPath"): outputs = [work["outputPath"]]
+            notes = self.runtime.runs.get(host.identity).get("notes", [])
+            for note in notes:
+                if re.search(r"保存|写入|写到|存到|save", note, re.I) and explicit_paths(note):
+                    outputs = explicit_paths(note)
+            if outputs and str(Path(outputs[-1]).expanduser().resolve()) not in tools.written:
+                requested = str(Path(outputs[-1]).expanduser().resolve())
+                draft = any(step.get("result", {}).get("status") == "DRAFT_READY" and step["result"].get("originalPath") == requested
+                            and step["result"].get("path") in tools.written for step in job["steps"])
+                if not draft:
+                    raise ValueError("还没有成功保存你要求的文件，这项工作未完成。请核对文件位置和工作报告。")
+            # A source URL in supplied material can contain /research/ or /search/.
+            # Check the surrounding request for a live lookup, not the URL itself.
+            request_words = re.sub(r"https?://[^\s，。！？；、]+", " ", user_request, flags=re.I)
+            if re.search(r"天气|weather|新闻|最新|搜索|search|本周|未来一周|汇率|兑换|换汇|exchange\s+rate|currency\s+conversion", request_words, re.I) and not tools.sources:
+                raise ValueError("没有取得可核验的最新网页资料，不能把这次查询标为完成。请检查网络或指定可访问的来源。")
+            if tools.written: answer += "\n\n已保存：\n" + "\n".join(tools.written)
+            self._decision(job, state="DONE", result=answer, written=tools.written, sources=tools.sources)
+            self.runtime.runs.finish(host.identity, "SUCCEEDED")
+            if message_id: self._message(message_id, answer)
+            else: self._report(work["id"], "DONE", "COMPLETED", answer[:4000], savedFiles=tools.written, sources=tools.sources)
+            if message_id and not work.get("conversationOnly") and work.get("assistantMode") != "professional":
+                self._report(work["id"], "DONE", "COMPLETED", answer[:4000], savedFiles=tools.written, sources=tools.sources)
+            return
         except ModelAuthRequired as error:
             if host:
                 self.runtime.runs.finish(host.identity, "WAITING_AUTH", str(error))
@@ -508,7 +469,7 @@ class DailyAssistant:
 
     def resume_run(self, identity):
         run = self.runtime.runs.get(identity)
-        if "engine" in run and run["engine"] != ENGINE:
+        if run.get("engine") != ENGINE:
             raise ValueError("原运行的推理核心不可用，未切换或重放。")
         if run["binding"] != self.runtime.runs.binding(self.settings.value):
             raise ValueError("模型或知识库设置已经变化，不能替原运行更换连接。请恢复原设置，或取消后重新安排。")

@@ -31,6 +31,8 @@ $arguments = @(
     '--collect-all', 'PySide6', '--collect-all', 'shiboken6',
     '--add-data', ((Join-Path $secretaryRoot 'ui') + ';ui'),
     '--add-data', ((Join-Path $secretaryRoot 'skills') + ';skills'),
+    '--add-data', ((Join-Path $secretaryRoot 'tools') + ';tools'),
+    '--add-data', ((Join-Path $secretaryRoot 'secretary\models\corps_worker_entry.py') + ';secretary/models'),
     $entryPoint
 )
 & $Python -m PyInstaller @arguments

@@ -54,7 +54,14 @@ work_directory="$secretary_root/build/pyinstaller"
   --collect-all PySide6 --collect-all shiboken6 \
   --add-data "$secretary_root/ui:ui" \
   --add-data "$secretary_root/skills:skills" \
+  --add-data "$secretary_root/tools:tools" \
+  --add-data "$secretary_root/secretary/models/corps_worker_entry.py:secretary/models" \
   "$entry_point"
+
+package_root="$output_directory/AIWPersonalSecretary"
+for binary in "$package_root"/_internal/tools/{mysql-client/bin/mysql-go,pgsql-client/bin/psql-go,import-tool/bin/mysql-go,import-tool/bin/psql-go}; do
+  [[ -f "$binary" ]] && chmod +x "$binary"
+done
 
 printf 'Package created at %s. No dependencies were installed by this script.\n' \
   "$output_directory/AIWPersonalSecretary"

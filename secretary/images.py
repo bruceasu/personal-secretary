@@ -1,7 +1,6 @@
 """Private image inputs. Only an explicitly selected set crosses a model or platform boundary."""
 import base64
 import hashlib
-import json
 import re
 
 
@@ -75,11 +74,3 @@ def with_images(history, images):
     if not images:
         return history
     return [*history, {"role": "user", "content": image_parts(images)}]
-
-
-def command_input(instruction, images=None):
-    selected = validated(images)
-    if not selected:
-        return instruction.encode("utf-8")
-    return json.dumps({"format":"aiw.private-model.images.v1", "instruction":instruction, "images":selected},
-                      ensure_ascii=False, separators=(",", ":")).encode("utf-8")

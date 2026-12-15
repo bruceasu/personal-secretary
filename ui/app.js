@@ -1762,6 +1762,7 @@ let modelAuthorizationUrl = "";
 const secretaryRunDrafts = new Map();
 const secretaryRunImages = new Map();
 const secretaryRunDetails = new Map();
+const secretaryRestoreRequests = new Map();
 const secretaryControlRequests = new Map();
 let modelCatalogGeneration = 0;
 let secretaryModelEfforts = {};
@@ -1967,9 +1968,34 @@ function renderSecretaryRuns() {
     if (run.note) section.append(node("p", "help", run.note));
     if (run.hasUnknownEffect) section.append(node("p", "help", "仍有未知副作用；取消后续操作不表示原操作未执行，原始记录继续保留。"));
     for (const pending of run.queuedControls || []) section.append(node("p", "help", `${pending.control === "follow-up" ? "稍后处理" : "待应用控制"} · ${pending.state} · ${pending.text || pending.control} ${pending.note || ""}`));
-    for (const operation of (snapshot.decisions || []).filter(item => item.kind === "FILE_OPERATION" && item.runId === run.id)) {
-      section.append(node("p", "help", `${operation.resultStatus === "DRAFT_READY" ? "修订副本（原文件保留）" : "新文件"} · ${operation.state} · ${operation.path}`));
-      if (operation.state === "SUCCEEDED" && operation.resultStatus === "DRAFT_READY") section.append(button("查看修订差异", async () => {
+    const fileOperations = (snapshot.decisions || []).filter(item => item.kind === "FILE_OPERATION" && item.runId === run.id);
+    const copiedReceipts = new Set(fileOperations.map(operation => operation.copyReceipt).filter(Boolean));
+    for (const operation of fileOperations.filter(item => !copiedReceipts.has(item.id))) {
+      const fileStatuses = { DRAFT_READY: "修订副本（原文件保留）", EDITED: "直接编辑", RESTORED: "还原原件", RESTORE_COPY: "还原副本" };
+      section.append(node("p", "help", `${fileStatuses[operation.resultStatus] || "新文件"} · ${operation.state} · ${operation.path}`));
+      if (operation.state === "SUCCEEDED" && operation.resultStatus === "EDITED") {
+        const controls = node("div", "record-actions");
+        controls.append(button("还原原件…", () => {
+          const accept = button("确认还原", async () => {
+            accept.disabled = true;
+            const requestId = secretaryRestoreRequests.get(operation.id) || crypto.randomUUID();
+            secretaryRestoreRequests.set(operation.id, requestId);
+            try {
+              const { result } = await post("file/restore", { id: operation.id, requestId });
+              secretaryRestoreRequests.delete(operation.id);
+              feedback(result.path ? `${result.note} ${result.path}` : result.note);
+              renderSecretaryRuns();
+            } catch (error) {
+              feedback(errorMessage(error), "error");
+              accept.disabled = false;
+            }
+          });
+          controls.replaceChildren(node("p", "help", "仅在文件仍为该次编辑版本并能独占写入时还原原件，否则保存还原副本。"),
+            accept, button("取消", () => renderSecretaryRuns()));
+        }));
+        section.append(controls);
+      }
+      if (operation.state === "SUCCEEDED" && operation.resultStatus === "DRAFT_READY" && operation.backup) section.append(button("查看修订差异", async () => {
         try {
           const { result } = await post("file/diff", { id: operation.id }, false);
           secretaryRunDetails.set(run.id, result.diff + (result.truncated ? "\n（差异显示已截断）" : ""));
@@ -2220,13 +2246,15 @@ function renderAssistant() {
     item.append(node("h3", "", decision.message));
     const action = decision.action;
     const names = { read_file: "读取文件", create_file: "创建文件", write_file: "写入文件", prepare_edit: "准备文件修订副本", apply_edit: "修改文件", restore_file: "恢复文件副本", delete_file: "不可恢复删除", pc_status: "读取电脑状态" };
-    if (action.action === "corps_execute" && action.step) {
+    if (["corps_execute", "application_execute", "search"].includes(action.action) && action.step) {
       const step = action.step;
+      const owner = action.action === "application_execute" ? "秘书应用" : "Corps";
+      const name = action.name || action.engine || step.name;
       const display = { source: step.source, cwd: step.cwd, program: step.program, arguments: step.arguments, argv: step.argv };
       // Show the original command and inputs without translation or hidden direction changes.
       const visible = text => text.replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,
         ch => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
-      item.append(rawNode("p", "", visible(`Corps · ${action.name} · #${step.ordinal} · ${step.kind} / ${step.name}`)),
+      item.append(rawNode("p", "", visible(`${owner} · ${name} · #${step.ordinal} · ${step.kind} / ${step.name}`)),
         rawNode("pre", "", visible(JSON.stringify(display, null, 2))));
     } else {
       item.append(node("p", "", (names[action.action] || action.action) + (action.path ? "：" + action.path : "")));

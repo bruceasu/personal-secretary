@@ -22,3 +22,13 @@ replay_pid*.log
 __pycache__/
 .env
 .agents/
+
+# Optional local database client binaries
+/tools/mysql-client/bin/mysql-go
+/tools/mysql-client/bin/mysql-go.exe
+/tools/pgsql-client/bin/psql-go
+/tools/pgsql-client/bin/psql-go.exe
+/tools/import-tool/bin/mysql-go
+/tools/import-tool/bin/mysql-go.exe
+/tools/import-tool/bin/psql-go
+/tools/import-tool/bin/psql-go.exe

@@ -5,9 +5,6 @@ from __future__ import annotations
 import json
 import hashlib
 import secrets
-import os
-import subprocess
-import tempfile
 import threading
 import time
 import uuid
@@ -41,7 +38,6 @@ class PersonalChatError(ValueError):
 class Runtime:
     def __init__(self, store, platform, model_command=None):
         self.store, self.platform = PrivateIdentity(store), PlatformConnection(platform)
-        self.model_command = model_command
         self.enabled = False  # Every restart needs an explicit local enable as well as platform enable.
         self.platform_observed = None
         self.background_error = None
@@ -49,7 +45,6 @@ class Runtime:
         self.selected_goals = SelectedGoals(self.store, self.platform, lambda: self.enabled)
         self.personal_plans = PersonalPlans(self.store, self.platform)
         self.cancelled = threading.Event()
-        self.process = None
         self.model_lock = threading.Lock()
         self.chat_lock = threading.RLock()
         self.last_model_usage = None
@@ -67,11 +62,6 @@ class Runtime:
         self.cancelled.set()
         self.settings.connections.cancel_login()
         self.enabled = False
-        if self.process is not None:
-            try:
-                self.process.kill()
-            except OSError:
-                pass
 
     def model(self, instruction, images=None):
         if not self.settings.configured():
@@ -83,47 +73,11 @@ class Runtime:
             def evidence(value):
                 self.last_model_usage = value
             try:
-                return complete(self.settings, instruction, self.legacy_model,
+                return complete(self.settings, instruction,
                     cancelled=self.cancelled, on_evidence=evidence, **({"images": images} if images else {}))
             finally:
                 if self.cancelled.is_set():
                     self.enabled = False
-
-    def legacy_model(self, instruction, command=None, images=None):
-        from secretary.images import command_input
-        command = command or self.model_command
-        if not command:
-            raise PersonalChatError("CHAT_MODEL_NOT_CONFIGURED", "个人服务尚未配置聊天模型。请在启动个人服务的终端设置 AIW_PERSONAL_MODEL_COMMAND 后重启服务；只启动 GUI 不会配置模型。")
-        if len(instruction) > 60_000:
-            raise PersonalChatError("CHAT_CONTEXT_TOO_LARGE", "本次对话上下文过长，请缩短工作说明或新建一项工作后继续。")
-        request = command_input(instruction, images)
-        environment = {key: value for key, value in os.environ.items() if not key.startswith("AIW_PERSONAL_")}
-        if self.cancelled.is_set():
-            raise PersonalChatError("CHAT_STOPPING", "个人服务正在停止，暂时无法对话。请重新连接运行中的个人服务。")
-        with tempfile.TemporaryFile() as output:
-            try:
-                self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=output,
-                    stderr=subprocess.DEVNULL, env=environment, shell=False,
-                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            except OSError:
-                raise PersonalChatError("CHAT_MODEL_START_FAILED", "个人模型程序无法启动。请检查 AIW_PERSONAL_MODEL_COMMAND 中的程序路径和执行权限。") from None
-            try:
-                self.process.communicate(request, timeout=120)
-                if self.process.returncode != 0 or output.tell() > 64_000 or self.cancelled.is_set():
-                    raise PersonalChatError("CHAT_MODEL_FAILED", "个人模型程序失败、已被停止或输出过大。请检查模型程序自身的登录、配置及输出限制。")
-                output.seek(0)
-                reply = output.read(64_001).decode("utf-8")
-                if not reply.strip() or len(reply) > 16_000:
-                    raise PersonalChatError("CHAT_MODEL_INVALID_REPLY", "个人模型返回空回复或回复超过 16000 字符，请检查模型程序的标准输出。")
-                return reply.strip()
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-                self.process.wait()
-                raise PersonalChatError("CHAT_MODEL_TIMEOUT", "个人模型等待超过 120 秒，程序已停止，本次没有保存回复。请检查模型服务。") from None
-            except UnicodeError:
-                raise PersonalChatError("CHAT_MODEL_INVALID_REPLY", "个人模型输出不是有效的 UTF-8 文本，请检查模型程序的输出编码。") from None
-            finally:
-                self.process = None
 
     def create_work(self, title, body, plan_id=None, output_path=None, images=None, delegate_image_ids=None):
         from secretary.images import validated, manifest, delegation_selection

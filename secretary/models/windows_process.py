@@ -8,37 +8,10 @@ from __future__ import annotations
 
 import ctypes
 from ctypes import wintypes
-import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import time
-
-
-def executable(value):
-    resolved = shutil.which(value)
-    if not resolved:
-        raise RuntimeError("CODEX_EXECUTABLE_UNAVAILABLE")
-    path = Path(resolved).resolve()
-    if path.suffix.lower() == ".exe":
-        return str(path)
-    # npm's cmd/ps1 shims are not native executables. Resolve only known
-    # installed Codex layouts; never send operator paths through cmd.exe.
-    import platform
-    architecture = "aarch64" if platform.machine().lower() in {"arm64", "aarch64"} else "x86_64"
-    target = architecture + "-pc-windows-msvc"
-    package_arch = "arm64" if architecture == "aarch64" else "x64"
-    roots = (path.parent / "node_modules" / "@openai", path.parent.parent)
-    for root in roots:
-        for package in (root / "codex", root / ("codex-win32-" + package_arch),
-                        root / "codex" / "node_modules" / "@openai" / ("codex-win32-" + package_arch)):
-            # Current npm releases use bin/; older releases use codex/.
-            for directory in ("bin", "codex"):
-                candidate = package / "vendor" / target / directory / "codex.exe"
-                if candidate.is_file():
-                    return str(candidate.resolve())
-    raise RuntimeError("CODEX_NATIVE_EXE_REQUIRED: select the installed codex.exe")
 
 
 class _BasicLimit(ctypes.Structure):
@@ -91,18 +64,24 @@ class WindowsJob:
             self.close()
             raise RuntimeError("WINDOWS_JOB_LIMIT_FAILED")
 
-    def start(self, argv, cwd, environment):
+    def start(self, argv, cwd, environment, *, bootstrap_python=None):
         # The desktop/service may run under pythonw.exe. Use the matching
         # console interpreter for this pipe-only child: pythonw's GUI subsystem
         # does not provide the same standard-handle startup as python.exe.
         # CREATE_NO_WINDOW below still keeps the bootstrap invisible.
-        interpreter = Path(sys.executable)
+        interpreter = Path(bootstrap_python or sys.executable)
         if interpreter.name.lower() == "pythonw.exe":
             interpreter = interpreter.with_name("python.exe")
             if not interpreter.is_file():
                 raise RuntimeError("WINDOWS_JOB_BOOTSTRAP_UNAVAILABLE")
         # os.read avoids buffering any of the JSON-RPC bytes after the gate.
         bootstrap = "import os,sys; gate=os.read(0,1); sys.exit(1) if gate!=b'G' else os.execv(sys.argv[1],sys.argv[1:])"
+        if bootstrap_python is not None:
+            # Keep the process handle live for clients that reuse the child
+            # and check its liveness between exchanges.
+            bootstrap = ("import os,subprocess,sys; gate=os.read(0,1); "
+                         "sys.exit(subprocess.call(sys.argv[1:], stdin=sys.stdin, stdout=sys.stdout, "
+                         "stderr=sys.stderr) if gate==b'G' else 1)")
         child = subprocess.Popen([str(interpreter), "-I", "-c", bootstrap, *argv], cwd=cwd,
             env=environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)

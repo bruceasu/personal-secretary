@@ -1,5 +1,1 @@
-# Optional: install only when selecting the openai-agents provider.
-openai-agents
-openai
-# Optional: independent ChatGPT OAuth signature verification; no Pi dependency.
-PyJWT[crypto]
+# Model-provider dependencies are installed in the selected Corps environment.

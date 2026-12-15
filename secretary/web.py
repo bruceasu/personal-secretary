@@ -17,6 +17,7 @@ import webbrowser
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from secretary.models.corps import close_workers, warm_worker
 from secretary.platform.client import PlatformError
 from secretary.platform.wish_watch import WishWatch
 from secretary.storage.private import read_private, write_private
@@ -330,7 +331,7 @@ def serve(runtime, host, port, public_origin=None, open_browser=True, open_deskt
                         pairing_expiry = time.monotonic() + 300
                         attempts = 0
                         result = {"code": pairing, "expiresIn": 300}
-                    elif self.path in {"/api/model/login", "/api/model/cancel", "/api/model/disconnect", "/api/model/import", "/api/run/control", "/api/run/events", "/api/run/interactions", "/api/run/file-intents", "/api/run/reconcile", "/api/run/message", "/api/file/diff"}:
+                    elif self.path in {"/api/model/login", "/api/model/cancel", "/api/model/disconnect", "/api/model/import", "/api/run/control", "/api/run/events", "/api/run/interactions", "/api/run/file-intents", "/api/run/reconcile", "/api/run/message", "/api/file/diff", "/api/file/restore"}:
                         try:
                             if self.path == "/api/model/login":
                                 if not self.local_request():
@@ -355,6 +356,9 @@ def serve(runtime, host, port, public_origin=None, open_browser=True, open_deskt
                             elif self.path == "/api/file/diff":
                                 from secretary.assistant.files import operation_diff
                                 result = operation_diff(runtime.store, runtime.settings.directory, data.get("id"))
+                            elif self.path == "/api/file/restore":
+                                from secretary.assistant.files import restore_from_receipt
+                                result = restore_from_receipt(runtime, data.get("id"), data.get("requestId"))
                             else:
                                 result = runtime.runs.events(data.get("runId"))
                         except ValueError as error:
@@ -594,6 +598,7 @@ def serve(runtime, host, port, public_origin=None, open_browser=True, open_deskt
     thread.start()
     watcher.start()
     try:
+        warm_worker()
         if open_browser and desktop_session_available():
             def launch_browser():
                 try:
@@ -613,6 +618,7 @@ def serve(runtime, host, port, public_origin=None, open_browser=True, open_deskt
         server.server_close()
         try:
             runtime.cancel()
+            close_workers()
             thread.join(timeout=25)
             watcher.join(timeout=20)
             if not thread.is_alive() and not watcher.is_alive() and lock.acquire(timeout=1):

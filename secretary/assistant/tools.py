@@ -1,17 +1,19 @@
 """Closed daily tools. No shell, authenticated browser, payment or publishing tools."""
 
 import hashlib
-from html.parser import HTMLParser
-import http.client
-import ipaddress
 import json
 from pathlib import Path
 import re
-import socket
-import ssl
 import os
-import urllib.parse
+from secretary.assistant.local_files import file_tools
 from secretary.knowledge_support import KnowledgeError
+from secretary.models.corps import read_content
+from secretary.models.corps import operation as corps_operation
+
+
+SEARCH_ENGINES = ("duckduckgo", "yahoo", "google", "reddit", "grepapp", "wikipedia")
+SENSITIVE_DIRECTORIES = {".ssh", ".aws", ".codex", ".agents"}
+SENSITIVE_FILES = {".env", "credentials", "auth.json", "id_rsa", "id_ed25519"}
 
 
 class ConfirmationRequired(Exception):
@@ -20,63 +22,8 @@ class ConfirmationRequired(Exception):
         self.action = action
 
 
-class TextPage(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.hidden = 0
-        self.parts, self.links = [], []
-
-    def handle_starttag(self, tag, attrs):
-        if tag in {"script", "style"}: self.hidden += 1
-        if tag == "a" and len(self.links) < 30:
-            href = dict(attrs).get("href", "")
-            if href.startswith("https://"): self.links.append(href)
-
-    def handle_endtag(self, tag):
-        if tag in {"script", "style"}: self.hidden = max(0, self.hidden - 1)
-
-    def handle_data(self, data):
-        if not self.hidden and data.strip(): self.parts.append(data.strip())
-
-
-def fetch_page(url):
-    for _ in range(4):
-        parsed = urllib.parse.urlsplit(url)
-        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.fragment or len(url) > 4096 or parsed.port not in {None, 443}:
-            raise ValueError("网页读取仅支持无登录信息的公开 HTTPS 地址。")
-        addresses = socket.getaddrinfo(parsed.hostname, 443, type=socket.SOCK_STREAM)
-        if not addresses or any(not ipaddress.ip_address(item[4][0]).is_global for item in addresses):
-            raise ValueError("日常网页工具不访问本机或内网地址；如有需要，请单独说明授权范围。")
-        # Connect to a checked address, retaining the original TLS identity.
-        connection = http.client.HTTPSConnection(parsed.hostname, timeout=20)
-        try:
-            connection.sock = ssl.create_default_context().wrap_socket(
-                socket.create_connection((addresses[0][4][0], 443), timeout=20), server_hostname=parsed.hostname)
-            path = urllib.parse.urlunsplit(("", "", parsed.path or "/", parsed.query, ""))
-            connection.request("GET", path, headers={"User-Agent": "AIW-Personal-Assistant/1.0", "Accept-Encoding": "identity"})
-            response = connection.getresponse()
-            if response.status in {301, 302, 303, 307, 308}:
-                url = urllib.parse.urljoin(url, response.getheader("Location", ""))
-                continue
-            if response.status != 200:
-                raise ValueError(f"网页返回 {response.status}，请换一个公开来源。")
-            mime = response.getheader("Content-Type", "").lower()
-            if not any(kind in mime for kind in ("text/", "application/json", "application/xhtml")):
-                raise ValueError("该网页不是可读取的文本内容。")
-            raw = response.read(512_001)
-            if len(raw) > 512_000:
-                raise ValueError("网页内容过大，请选择更具体的页面。")
-            charset = re.search(r"charset=([\w-]+)", mime)
-            try:
-                text = raw.decode(charset.group(1) if charset else "utf-8", errors="replace")
-            except LookupError:
-                text = raw.decode("utf-8", errors="replace")
-            parser = TextPage()
-            parser.feed(text)
-            return {"url": url, "text": "\n".join(parser.parts)[:14000], "links": parser.links}
-        finally:
-            connection.close()
-    raise ValueError("网页重定向次数过多，已停止读取。")
+def fetch_page(url, *, expected=None):
+    return read_content("page", expected=expected, url=url)
 
 
 def explicit_paths(text):
@@ -87,15 +34,15 @@ def explicit_paths(text):
 def explicit_file_write(text, output_path=False):
     """Require a user file request, rather than treating a writable root as one."""
     for clause in reversed(re.split(r"[\n。！？!?]", text)):
-        if re.search(r"不要|不用|别再|停止|取消|不要作成|作成しない|保存しない|\b(?:do not|don't|never|stop)\b", clause, re.I) and re.search(r"文件|文档|保存|写|修改|编辑|修订|创建|file|save|write|edit|modify|ファイル|保存|作成|編集", clause, re.I):
+        if re.search(r"不要|不用|別再|別還原|别再|别还原|唔好|停止|取消|不要作成|作成しない|保存しない|\b(?:do not|don't|never|stop)\b", clause, re.I) and re.search(r"文件|檔案|原檔|原件|文档|保存|写|修改|编辑|修订|创建|還原|还原|file|save|write|edit|modify|restore|ファイル|保存|作成|編集", clause, re.I):
             return False
     if output_path:
         return True
     for clause in reversed(re.split(r"[\n。！？!?]", text)):
         if re.search(r"^(?:请|麻烦|请问|想知道|我想知道|我想了解|能否|可以)?(?:告诉我|解释|说明|教我|如何|怎么|怎样)|^(?:how|what|explain)\b", clause.strip(), re.I):
             continue
-        operation = re.search(r"保存|另存|存入|写入|写到|写进|创建|新建|生成|导出|输出|整理到|修改|编辑|修订|恢复|\b(?:save|store|write|create|generate|export|edit|modify|update|restore)\b|保存|作成|書き出|編集", clause, re.I)
-        destination = re.search(r"文件|文档|文書|报告|报表|日报|周报|表格|磁盘|路径|副本|\.(?:md|txt|csv|json|yaml|yml|toml|py|js|java|ts)\b|\b(?:file|document|report|spreadsheet|readme)\b|ファイル|文書", clause, re.I)
+        operation = re.search(r"保存|另存|存入|写入|写到|写进|创建|新建|生成|导出|输出|整理到|修改|编辑|修订|恢复|還原|还原|\b(?:save|store|write|create|generate|export|edit|modify|update|restore)\b|保存|作成|書き出|編集", clause, re.I)
+        destination = re.search(r"文件|檔案|原檔|原件|文档|文書|报告|报表|日报|周报|表格|磁盘|路径|副本|\.(?:md|txt|csv|json|yaml|yml|toml|py|js|java|ts)\b|\b(?:file|document|report|spreadsheet|readme)\b|ファイル|文書", clause, re.I)
         if operation and destination:
             return True
     return False
@@ -141,7 +88,7 @@ class DailyTools:
         roots = [Path(root).resolve() for root in self.settings.value.get("roots", [])]
         allowed = path in self.selected or any(path.is_relative_to(root) for root in roots)
         code_file = path.suffix.lower() in {".exe", ".dll", ".ps1", ".bat", ".cmd", ".sh", ".py", ".js", ".java", ".go", ".ts"}
-        sensitive = any(part.lower() in {".ssh", ".aws", ".codex", ".agents"} for part in path.parts) or path.name.lower() in {".env", "credentials", "auth.json", "id_rsa", "id_ed25519"}
+        sensitive = any(part.lower() in SENSITIVE_DIRECTORIES for part in path.parts) or path.name.lower() in SENSITIVE_FILES
         if not approved and (not allowed or sensitive or action["action"] == "write_file" and code_file):
             raise ConfirmationRequired("这项文件操作超出日常授权范围，请确认具体文件及内容。", {**action, "path": str(path)})
         return path
@@ -164,15 +111,12 @@ class DailyTools:
             return {"status": "NOT_EXECUTED", "note": "A request to write a file could not be confirmed. Answer in the conversation if no file is needed; otherwise ask the user to clarify."}
         if kind in {"read_file", "write_file", "create_file", "prepare_edit", "apply_edit", "restore_file"}:
             return self.files.perform(action, approved)
+        if kind in {"list_files", "search_files"}:
+            return self.scan_files(action, approved)
         if kind == "search":
-            query = action.get("query", "")
-            if not isinstance(query, str) or not query.strip() or len(query) > 1000:
-                raise ValueError("搜索内容为空或过长。")
-            result = fetch_page("https://search.yahoo.co.jp/search?" + urllib.parse.urlencode({"p": query}))
-            self.sources.append(result["url"])
-            return result
+            return self.search(action, approved)
         if kind == "read_url":
-            result = fetch_page(action.get("url", ""))
+            result = fetch_page(action.get("url", ""), expected=getattr(self, "corps_location", None))
             self.sources.append(result["url"])
             return result
         if kind != "delete_file":
@@ -190,3 +134,78 @@ class DailyTools:
                 raise ValueError("待删除文件已变化，请重新核对后确认。")
             path.unlink()
             return {"path": str(path), "deleted": True}
+
+    def scan_files(self, action, approved):
+        limit = action.get("limit", 20)
+        if type(limit) is not int or not 1 <= limit <= 30:
+            raise ValueError("返回条数须为 1 至 30。")
+        root = self.path(action, approved)
+        library = file_tools(getattr(self, "corps_location", None))
+
+        def allowed(path):
+            name = path.name.lower()
+            return (name not in SENSITIVE_DIRECTORIES and name not in SENSITIVE_FILES
+                    and name != ".git" and not name.startswith((".env.", ".aiw-draft-"))
+                    and not (name.startswith(".") and ".corps-" in name and name.endswith(".bak")))
+
+        if action["action"] == "list_files":
+            pattern = action.get("pattern", "*")
+            recursive = action.get("recursive", False)
+            if not isinstance(pattern, str) or len(pattern) > 256 or type(recursive) is not bool:
+                raise ValueError("文件名模式或递归选项无效。")
+            entries, truncated = library.list_directory(root, pattern, limit, allowed=allowed, recursive=recursive)
+            return {"path": str(root), "entries": entries, "truncated": truncated}
+        query = action.get("query")
+        if not isinstance(query, str) or not query.strip() or len(query) > 256 or "\n" in query or "\r" in query:
+            raise ValueError("请输入 1 至 256 字符的单行搜索内容。")
+        matches, truncated = library.search_files(root, query, limit, allowed=allowed)
+        return {"path": str(root), "matches": matches, "truncated": truncated}
+
+    def search(self, action, approved):
+        query = action.get("query", "")
+        if not isinstance(query, str) or not query.strip() or len(query) > 1000:
+            raise ValueError("搜索内容为空或过长。")
+        site = action.get("site", "")
+        if not isinstance(site, str) or site and (len(site) > 253 or not re.fullmatch(
+                r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", site, re.I)):
+            raise ValueError("站点限制须为域名，例如 docs.python.org。")
+        engine = action.get("engine", "duckduckgo")
+        if engine not in SEARCH_ENGINES or site and engine != "duckduckgo":
+            raise ValueError("请选择支持的搜索来源；站点限制使用 DuckDuckGo。")
+        limit = action.get("limit")
+        if "limit" in action and (type(limit) is not int or not 1 <= limit <= 20):
+            raise ValueError("搜索结果数量须介于 1 和 20。")
+        expected = getattr(self, "corps_location", None)
+        if not site and engine in {"duckduckgo", "yahoo"}:
+            if engine == "yahoo" and not approved:
+                raise ConfirmationRequired(f"允许将查询发送给 Yahoo Japan？查询：{query}", dict(action))
+            result = read_content("search", expected=expected, query=query, searchEngine=engine)
+            if limit is not None:
+                result = {**result, "links": result["links"][:limit],
+                          "text": "\n".join(result["text"].splitlines()[:limit]) if engine == "duckduckgo" else result["text"]}
+        else:
+            from secretary.assistant.corps import CorpsNotExecuted
+
+            arguments = {"query": query, "limit": limit or 5}
+            if site:
+                arguments.update(site=site, limit=min(arguments["limit"], 10))
+            else:
+                arguments["engine"] = engine
+            target = {"kind": "tool", "name": "web-search" if site else "search-engine", "arguments": arguments}
+            if not approved:
+                domain = f"（限 {site}）" if site else ""
+                preview = corps_operation("preview", expected=expected, target=target, trail=[])
+                step = preview.get("step")
+                if not isinstance(step, dict):
+                    raise CorpsNotExecuted(preview.get("rejected") or "Corps 未提供可核对的搜索步骤。")
+                raise ConfirmationRequired(f"允许将查询发送给 {engine}{domain}？查询：{query}", {**action, "step": step})
+            if not isinstance(action.get("step"), dict):
+                raise CorpsNotExecuted("找不到原搜索批准，未发送查询。")
+            reply = corps_operation("execute", expected=expected, target=target, trail=[], approved=action["step"])
+            if reply.get("rejected"):
+                raise CorpsNotExecuted(reply["rejected"])
+            result = reply.get("search")
+            if not isinstance(result, dict):
+                raise ValueError("Corps 未返回完整的搜索结果。")
+        self.sources.append(result["url"])
+        return result
